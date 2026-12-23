@@ -1,0 +1,16 @@
+{
+ "id": {{q .Name}},
+ "title": {{q .Title}},
+ "public_url": "",
+ "site_repo": {{q (printf "%s/%s" .Owner .Repo)}},
+ "repo": ".",
+ "footage": {{q (printf "~/WorldShowcase/%s/footage" .Name)}},
+ "dumps": {{q (printf "~/WorldShowcase/%s/source/scan/dumps" .Name)}},
+ "scan": {{q (printf "~/WorldShowcase/%s/source/scan" .Name)}},
+ "pins": {{q (printf "~/WorldShowcase/%s/source/pins.json" .Name)}},
+ "map_snapshot": {{q (printf "~/WorldShowcase/%s/source/bluemap-web.tar" .Name)}},
+ "map_from_admin": true,
+ "admin": {"url": {{q .AdminURL}}, "token_file": {{q (printf "~/.secrets/%s-admin-token" .Name)}}},
+ "work": {{q (printf "~/WorldShowcase/%s" .Name)}},
+ "reels": {"hero_seconds": 70, "highlights_seconds": 180}
+}

@@ -1,0 +1,147 @@
+{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>worldkeep</title>
+<style>
+:root{--dark:#011C26;--panel:#062a35;--line:#174450;--light:#D9F5F3;--muted:#8fb3b4;--green:#3DA992;--red:#FF4549;--amber:#f0b44c}
+*{box-sizing:border-box}body{margin:0;background:var(--dark);color:var(--light);font:16px/1.55 system-ui,-apple-system,sans-serif}
+main{max-width:46rem;margin:0 auto;padding:2rem 1.25rem 4rem}a{color:var(--green)}h1{font-size:1.9rem;margin:.2rem 0 .4rem}h2{font-size:1.2rem;margin:2rem 0 .5rem}
+header{display:flex;justify-content:space-between;align-items:center;gap:1rem;border-bottom:1px solid var(--line);padding:.8rem 1.25rem}
+header a{color:var(--light);text-decoration:none;font-weight:600}header form{margin:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:1rem 1.2rem;margin:1rem 0}
+label{display:block;margin:.9rem 0 .2rem;font-weight:600}small,.muted{color:var(--muted)}
+input[type=text],input[type=password],textarea{width:100%;padding:.55rem .7rem;border-radius:7px;border:1px solid var(--line);background:#021f2a;color:var(--light);font:inherit}
+.check{display:flex;gap:.6rem;align-items:flex-start;margin:.8rem 0}.check input{margin-top:.35rem}.check label{margin:0}
+button{background:var(--green);color:#011C26;border:0;border-radius:7px;padding:.6rem 1.1rem;font:inherit;font-weight:700;cursor:pointer}
+button.quiet{background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:500;padding:.35rem .8rem}
+.err{border-color:var(--red)}.err li{color:#ffb3b5}.note{border-color:var(--amber)}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.35rem .4rem;border-bottom:1px solid var(--line);vertical-align:top}
+.state-done,.state-installed,.state-healthy{color:var(--green)}.state-failed,.state-degraded{color:var(--red)}.state-running,.state-installing,.state-pending{color:var(--amber)}
+code,.secret{font-family:ui-monospace,Menlo,monospace;background:#021f2a;border:1px solid var(--line);border-radius:6px;padding:.1rem .35rem;word-break:break-all}
+.secret{display:block;padding:.6rem;margin:.4rem 0;font-size:1.05rem}
+footer{color:var(--muted);font-size:.85rem;margin-top:3rem;border-top:1px solid var(--line);padding-top:1rem}
+</style>
+</head>
+<body>
+<header><a href="/">worldkeep</a>{{with .Me}}<form method="post" action="/signout"><small>{{.DisplayName}}</small> <button class="quiet">Sign out</button></form>{{end}}</header>
+<main>
+{{end}}
+
+{{define "foot"}}
+<footer>
+<p>worldkeep installs a world of your own into an Infrared org you can use, signed in as you. It is free: the <a href="/plans.json">free plan</a> is the only one. What a world runs on is your org's own, at Infrared's pricing.</p>
+<p>Minecraft is a trademark of Mojang Synergies AB. worldkeep is not affiliated with or endorsed by Mojang or Microsoft, and ships none of their software. Source: <a href="https://github.com/save-the-world-org/worldkeep">save-the-world-org/worldkeep</a>.</p>
+</footer>
+</main>
+</body>
+</html>
+{{end}}
+
+{{define "home"}}{{template "head" .}}
+<h1>A world of your own, kept</h1>
+<p>Install a world server into your Infrared org: friends join from Minecraft Java or Bedrock, a 3D map of it in the browser, an admin page, snapshots and backups. Later, give it a showcase site, a website about the world to share and to keep even once the server is gone.</p>
+{{with .Error}}<div class="panel err"><ul><li>{{.}}</li></ul></div>{{end}}
+{{if .Orgs}}
+<h2>Your orgs</h2>
+<p class="muted">The orgs you are an org admin of. Pick one to install into.</p>
+<div class="panel"><table><tr><th>Org</th><th>Plan</th><th>Worlds</th></tr>
+{{range .Orgs}}{{$org := .Name}}<tr><td><a href="/orgs/{{.Name}}">{{.Name}}</a></td><td>{{.Plan.Name}}</td><td>{{range $i, $w := .Worlds}}{{if $i}}, {{end}}<a href="/orgs/{{$org}}/worlds/{{$w}}">{{$w}}</a>{{else}}<small>none yet</small>{{end}}</td></tr>{{end}}
+</table></div>
+{{else}}
+<h2>Sign in</h2>
+<div class="panel">
+<p>The hub acts as you, with your own Infrared token, and only in an org you can already use. It keeps no token: yours is sealed into this browser's cookie for 12 hours.</p>
+<ol>
+<li>Open <a href="{{.InfraredUI}}/you#tokens" rel="noopener">your page in Infrared</a>, signed in with Google.</li>
+<li>Mint an API token <b>limited to one org</b>, the org to install into, not read-only.</li>
+<li>Paste it here.</li>
+</ol>
+<form method="post" action="/signin">
+<label for="token">Infrared API token</label>
+<input id="token" name="token" type="password" autocomplete="off" required>
+<p><small>Signing in with Infrared directly comes once Infrared lets other sites ask for it.</small></p>
+<button>Sign in</button>
+</form>
+</div>
+{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "org"}}{{template "head" .}}
+<p><a href="/">Your orgs</a></p>
+<h1>{{.Org}}</h1>
+<p class="muted">Plan: {{.Plan.Name}}, {{.Plan.Entitlements.Worlds}} world and {{.Plan.Entitlements.ShowcaseSites}} showcase site a world. {{.Plan.Excludes}}</p>
+{{with .Record}}{{if .Pieces}}<h2>Worlds</h2>
+<div class="panel"><table><tr><th>World</th><th>Product</th><th>State</th><th>Installed</th></tr>
+{{range .Pieces}}{{if eq .Piece "server"}}<tr><td><a href="/orgs/{{$.Org}}/worlds/{{.World}}">{{.Title}}</a></td><td><code>{{.Product}}</code></td><td class="state-{{.State}}">{{.State}}</td><td><small>{{ago .At}}</small></td></tr>{{end}}{{end}}
+</table></div>{{end}}{{end}}
+{{if .CanInstall}}
+<h2>Install a world</h2>
+{{with .Errors}}<div class="panel err"><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+{{with .Notes}}<div class="panel note"><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+<form method="post" action="/orgs/{{.Org}}/worlds" class="panel">
+{{$form := .Form}}
+{{range .Stack.Inputs}}
+{{if eq .Kind "bool"}}
+<div class="check"><input type="checkbox" id="{{.Key}}" name="{{.Key}}"{{if $form}}{{if eq (index $form .Key) "on"}} checked{{end}}{{else if .Default}} checked{{end}}><div><label for="{{.Key}}">{{.Label}}</label><small>{{.Help}}</small></div></div>
+{{else}}
+<label for="{{.Key}}">{{.Label}}</label>
+<input type="text" id="{{.Key}}" name="{{.Key}}" value="{{if $form}}{{index $form .Key}}{{end}}"{{if .Required}} required{{end}}>
+<small>{{.Help}}</small>
+{{end}}
+{{end}}
+{{with .Network}}{{if and .Available (not .Enabled)}}
+<div class="check"><input type="checkbox" id="pay" name="pay"><div><label for="pay">I agree to my org's cost for the network service</label><small>Only when players join from the game. {{if .Notice}}{{.Notice}}{{else}}The network service is a paid add-on of the hosted plane.{{end}} Billed to the org by Infrared's operator, not by worldkeep.</small></div></div>
+{{else if .Enabled}}<p><small>Your org's network service is on already.</small></p>{{end}}{{end}}
+<div class="check"><input type="checkbox" id="eula" name="eula" required><div><label for="eula">I accept <a href="https://aka.ms/MinecraftEULA" rel="noopener">Minecraft's End User License Agreement</a></label><small>The server downloads Paper and accepts the EULA for you when it first starts.</small></div></div>
+<p><small>This makes, in {{.Org}}: a private repository (a copy of the world server's template at a tagged release), a Product and its zone with a 20 GiB volume, 1 CPU and 3 GiB of memory, backed up every 6 hours, and the zone's variables and admin token. <a href="/stacks/world.json">The whole manifest</a>.</small></p>
+<button>Install</button>
+</form>
+{{else}}<div class="panel note"><p>{{.Org}} has every world its plan allows.</p></div>{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "started"}}{{template "head" .}}
+<h1>Installing {{.World}}</h1>
+<p>The hub is making the world's repository, Product and zone in {{.Org}} now, as you. Infrared then builds it and starts it: a first start downloads the game and takes a few minutes.</p>
+{{range .Secrets}}<div class="panel note"><p><b>{{.Name}}</b>: {{.Show}}</p><code class="secret">{{.Value}}</code></div>{{end}}
+<p><a href="/orgs/{{.Org}}/worlds/{{.World}}">Follow the install</a></p>
+{{template "foot" .}}{{end}}
+
+{{define "steps"}}<table>{{range .}}<tr><td>{{.Name}}</td><td class="state-{{.State}}">{{.State}}</td><td><small>{{.Detail}}</small></td></tr>{{end}}</table>{{end}}
+
+{{define "world"}}{{template "head" .}}
+<p><a href="/orgs/{{.Org}}">{{.Org}}</a></p>
+{{with .Server}}
+<h1>{{.Record.Title}}</h1>
+<p class="muted">Product <code>{{.Product}}</code>{{with .Record.Repo}}, repository <code>{{.}}</code>{{end}}, from <code>{{.Record.Stack}}</code> v{{.Record.Version}} at <code>{{.Record.Ref}}</code>.</p>
+<div class="panel"><p><b>Install</b> <span class="state-{{.Record.State}}">{{.Record.State}}</span></p>{{template "steps" .Record.Steps}}</div>
+{{if eq .Record.State "installed"}}
+<div class="panel"><p><b>Running</b> <span class="state-{{.State}}">{{or .State "starting"}}</span></p>
+{{with .Error}}<p class="muted">{{.}}</p>{{end}}
+<table>{{range .Zones}}<tr><td><code>{{.Name}}</code></td><td>{{or .Version "building"}}</td><td class="state-{{.State}}">{{.State}}</td><td><small>{{.Message}}</small></td></tr>{{end}}</table>
+{{with .Admin}}<p><a href="{{.}}">Open the admin page</a> <small>with the admin token you were shown</small></p>{{end}}
+{{with .Game}}<p>Players join at <code>{{.}}</code></p>{{end}}
+{{range .Links}}{{if eq .Kind "zone"}}<p><a href="{{.URL}}">{{.URL}}</a> <small>{{.Note}}</small></p>{{end}}{{end}}
+</div>
+{{end}}
+{{end}}
+<h2 id="site">Showcase site</h2>
+{{with .Site}}
+<div class="panel"><p><b>Install</b> <span class="state-{{.Record.State}}">{{.Record.State}}</span> <code>{{.Product}}</code></p>{{template "steps" .Record.Steps}}
+{{range .Links}}{{if eq .Kind "zone"}}<p><a href="{{.URL}}">{{.URL}}</a></p>{{end}}{{end}}
+<p><small>Build and publish it from the world's admin page, Showcase site.</small></p></div>
+{{else}}{{if .CanAddSite}}
+<form method="post" action="/orgs/{{.Org}}/worlds/{{.World}}/site" class="panel">
+<p>A website about this world to share and keep. This makes a private repository <code>{{.World}}-site</code> with the showcase site's server and a page that says the site is on its way, and a public Product and zone for it with a 5 GiB volume. The showcase factory fills it from the admin page.</p>
+<button>Give it a site</button></form>
+{{else}}<p class="muted">The site can be added once the world is installed.</p>{{end}}{{end}}
+<script>
+(function(){var s=document.querySelectorAll('.state-installing,.state-running,.state-pending');if(s.length){setTimeout(function(){location.reload()},5000)}else if(!document.querySelector('a[href$="/admin"]')&&document.querySelector('.state-installed')){setTimeout(function(){location.reload()},20000)}})();
+</script>
+{{template "foot" .}}{{end}}
+
+{{define "error"}}{{template "head" .}}
+<div class="panel err"><p>{{.Error}}</p></div>
+<p><a href="/">Back</a></p>
+{{template "foot" .}}{{end}}
