@@ -68,7 +68,7 @@ pieces:
   - id: server
     template:
       repo: save-the-world-org/minecraft-server
-      ref: v0.1.26
+      ref: v0.1.27
     repo:
       name: {{q .Name}}
       private: true
