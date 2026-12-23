@@ -1,0 +1,185 @@
+# The world stack: a game server for Java and Bedrock players with its 3D map, admin page and
+# backups, and on demand the world's showcase site. This file is the install manifest: every repo,
+# Product, zone, value and secret an install makes in the person's org, and nothing else.
+#
+# It is a Go text/template. The hub renders it with the install's inputs (below, as .Name, .Title
+# and so on, already checked against their patterns) and the org's facts (.Org, .Owner: the GitHub
+# or Gitea organization the org reads, .HubURL), then reads the YAML. `q` quotes a value as a YAML
+# string, so free text never changes the document's shape.
+#
+# Instance settings live here and in the person's org alone. The template repos hold code, never
+# one world's name, players, token or addresses.
+name: world
+title: A world of your own
+version: 1
+summary: >-
+  A server for your world that friends join from Minecraft Java or Bedrock, with a 3D map in the
+  browser, an admin page, snapshots and backups, and later a showcase site to keep.
+
+inputs:
+  - key: name
+    label: Short name
+    help: >-
+      Lowercase letters, digits and hyphens. It names the repository, the Product and the zone, and
+      the world's web address starts with it. Names are shared across the whole install, so pick one
+      a stranger is unlikely to have taken.
+    pattern: '^[a-z][a-z0-9-]{1,22}[a-z0-9]$'
+    required: true
+  - key: title
+    label: The world's name
+    help: Shown in the game's server list and on the world's page. Up to 59 characters.
+    pattern: '^[^\x00-\x1f\x7f]{1,59}$'
+    required: true
+  - key: operators
+    label: Your Minecraft names
+    help: >-
+      Separated by commas. They are made operators, which lets them join while the allow list is
+      on. Allow everyone else on the admin page.
+    pattern: '^[.]?[A-Za-z0-9_]{2,16}(, *[.]?[A-Za-z0-9_]{2,16}){0,9}$'
+    required: true
+  - key: network
+    label: Players join from the game
+    help: >-
+      Turns on your org's network service, which gives the world a game address. It is a paid add-on
+      of the hosted plane, charged to your org; the price is shown before you install. Without it the
+      world runs, with its map and admin, but nobody can join from the game.
+    kind: bool
+  - key: bedrock
+    label: Bedrock players too
+    help: Phones, tablets and Windows join through Geyser. Needs the network service.
+    kind: bool
+  - key: public
+    label: Anyone with the address sees the world's page and map
+    help: >-
+      Off, the page and map answer only people signed in to your Infrared org. The admin page always
+      needs its token.
+    kind: bool
+    default: true
+
+# Generated at install, set as secret variables, shown to the person once and never kept by the hub.
+secrets:
+  - name: ADMIN_TOKEN
+    piece: server
+    generate: hex48
+    show: The admin page's token. Keep it in your password manager; it is shown once.
+
+pieces:
+  # The game server: a copy of the template at a tagged release, one zone with a volume.
+  - id: server
+    template:
+      repo: save-the-world-org/minecraft-server
+      ref: v0.1.26
+    repo:
+      name: {{q .Name}}
+      private: true
+      description: {{q (printf "%s: a world server installed from the world stack" .Title)}}
+    product:
+      name: {{q .Name}}
+      spec:
+        displayName: {{q .Title}}
+        description: A world server for Minecraft Java and Bedrock players, with its world on a volume
+        repos:
+          - name: {{q .Name}}
+        delivery:
+          scaffold:
+            kind: go
+          zones:
+            - name: {{q (printf "%s-production" .Name)}}
+              environment: release
+              approval: auto
+              preview: true
+              public: {{.Public}}
+              resources:
+                cpu: "1"
+                memory: 3Gi
+              storage:
+                - name: data
+                  mountPath: /data
+                  size: 20Gi
+                  # The backup target: Infrared copies the volume off the cluster on this schedule
+                  # (kept 7 days on the hosted plane), beside the server's own snapshots on the volume.
+                  backup:
+                    schedule: "0 */6 * * *"
+              verify:
+                url: {{q (printf "http://%s.%s-production.svc/" .Name .Name)}}
+                soak: 30s
+              guard:
+                rollback: rollback
+              {{- if .Network}}
+              ports:
+                - name: minecraft
+                  port: 25565
+                  protocol: TCP
+                  proxyProtocol: true
+                - name: query
+                  port: 25565
+                  protocol: UDP
+              {{- end}}
+              secretEnv:
+                - name: ADMIN_TOKEN
+              env:
+                # Accepts Minecraft's EULA, which the person agrees to on the install form.
+                - {name: EULA, value: "true"}
+                - {name: WORLD_NAME, value: {{q .Title}}}
+                - {name: OP_PLAYERS, value: {{q .Operators}}}
+                - {name: WEB_MAP, value: "true"}
+                - {name: BACKUP_EVERY, value: 6h}
+                - {name: BACKUP_KEEP, value: "4"}
+                - {name: PROXY_PROTOCOL, value: {{q (printf "%t" .Network)}}}
+                - {name: BEDROCK, value: {{q (printf "%t" (and .Network .Bedrock))}}}
+                - {name: SHOWCASE_SETUP_URL, value: {{q (printf "%s/orgs/%s/worlds/%s#site" .HubURL .Org .Name)}}}
+    # Set by the hub once the org's network service has an address for the zone's port.
+    gameAddress: GAME_ADDRESS
+    admin: /admin
+
+  # The showcase site, made on demand from the admin's Showcase section (SHOWCASE_SETUP_URL): a
+  # repo with world-showcase's site server and a page that says the site is on its way, and a
+  # public zone. The showcase factory fills it with pull requests.
+  - id: site
+    onDemand: true
+    template:
+      repo: save-the-world-org/world-showcase
+      ref: b7c16da2f488f0aca807b4a35d1b66135b116964
+      # Only these files are taken from the template, each to its path in the new repo.
+      files:
+        server/main.go: main.go
+        server/go.mod: go.mod
+      # And these are written by the hub, from stacks/world/site/ in this repo.
+      write:
+        - site/index.html
+        - media.json
+        - world.json
+        - README.md
+        - .gitignore
+    repo:
+      name: {{q (printf "%s-site" .Name)}}
+      private: true
+      description: {{q (printf "%s: the world's showcase site" .Title)}}
+    product:
+      name: {{q (printf "%s-site" .Name)}}
+      spec:
+        displayName: {{q (printf "%s site" .Title)}}
+        description: The showcase site of a world, built by the world showcase factory
+        repos:
+          - name: {{q (printf "%s-site" .Name)}}
+        delivery:
+          scaffold:
+            kind: go
+          zones:
+            - name: {{q (printf "%s-site-production" .Name)}}
+              environment: release
+              approval: auto
+              preview: true
+              public: true
+              resources:
+                cpu: 100m
+                memory: 256Mi
+              storage:
+                - name: data
+                  mountPath: /data
+                  size: 5Gi
+              verify:
+                url: {{q (printf "http://%s-site.%s-site-production.svc/" .Name .Name)}}
+                soak: 30s
+              guard:
+                rollback: rollback
